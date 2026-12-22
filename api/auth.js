@@ -1,0 +1,13 @@
+const {randomBytes,scryptSync,timingSafeEqual}=require('crypto');const {db,json,setCookie,clearCookie,hash,user,method}=require('./_lib');
+const emailOk=s=>typeof s==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)&&s.length<255;
+function passwordHash(p,s){return s+':'+scryptSync(p,s,64).toString('hex')}
+function verify(p,v){const [s,h]=String(v).split(':');if(!s||!h)return false;const x=scryptSync(p,s,64),y=Buffer.from(h,'hex');return x.length===y.length&&timingSafeEqual(x,y)}
+module.exports=async(req,res)=>{if(!method(req,res,['GET','POST','DELETE']))return;try{
+if(req.method==='GET'){const u=await user(req);return json(res,200,{user:u})}
+if(req.method==='DELETE'){const t=require('./_lib').cookie(req,'lk_session');if(t)await db().query('DELETE FROM user_sessions WHERE token_hash=$1',[hash(t)]);clearCookie(res,'lk_session');return json(res,200,{ok:true})}
+const {action,email,password,displayName}=req.body||{};const em=String(email||'').trim().toLowerCase();
+if(!emailOk(em)||typeof password!=='string'||password.length<10||password.length>200)return json(res,400,{error:'Geçerli e-posta ve en az 10 karakterli şifre gerekli.'});
+let u;if(action==='register'){if(typeof displayName!=='string'||displayName.trim().length<2||displayName.trim().length>60)return json(res,400,{error:'Görünen ad 2-60 karakter olmalı.'});try{const q=await db().query('INSERT INTO app_users(email,display_name,password_hash) VALUES($1,$2,$3) RETURNING id,email,display_name,role',[em,displayName.trim(),passwordHash(password,randomBytes(16).toString('hex'))]);u=q.rows[0]}catch(e){if(e.code==='23505')return json(res,409,{error:'Bu e-posta zaten kayıtlı.'});throw e}}
+else if(action==='login'){const q=await db().query('SELECT id,email,display_name,role,password_hash FROM app_users WHERE email=$1',[em]);if(!q.rows[0]||!verify(password,q.rows[0].password_hash))return json(res,401,{error:'E-posta veya şifre hatalı.'});u=q.rows[0];delete u.password_hash}else return json(res,400,{error:'Geçersiz işlem.'});
+const token=randomBytes(32).toString('base64url');await db().query('INSERT INTO user_sessions(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval \'30 days\')',[u.id,hash(token)]);setCookie(res,'lk_session',token,'Max-Age=2592000');await db().query('INSERT INTO audit_logs(user_id,action) VALUES($1,$2)',[u.id,action]);return json(res,200,{user:u});
+}catch(e){console.error(e);return json(res,500,{error:'Sunucu hatası. Yapılandırmayı kontrol edin.'})}};
