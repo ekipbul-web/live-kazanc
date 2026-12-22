@@ -1,4 +1,4 @@
-const {randomBytes,createCipheriv,createHash,createHmac}=require('crypto');const {db,json,setCookie,cookie,user,method}=require('./_lib');
+const {randomBytes,createCipheriv,createHash,createHmac}=require('crypto');const {db,json,setCookie,cookie,user,method}=require('../_lib');
 const b64=s=>Buffer.from(s).toString('base64url');
 function key(){const k=process.env.APP_ENCRYPTION_KEY;if(!k)throw new Error('APP_ENCRYPTION_KEY missing');return createHash('sha256').update(k).digest()}
 function seal(s){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv),out=Buffer.concat([c.update(s,'utf8'),c.final()]);return [b64(iv),b64(c.getAuthTag()),b64(out)].join('.')}
