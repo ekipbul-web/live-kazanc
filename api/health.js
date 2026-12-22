@@ -1,0 +1,1 @@
+const {json,method}=require('./_lib');module.exports=async(req,res)=>{if(!method(req,res,['GET']))return;json(res,200,{ok:true,service:'live-kazanc-api',databaseConfigured:!!process.env.DATABASE_URL,tiktokConfigured:!!(process.env.TIKTOK_CLIENT_KEY&&process.env.TIKTOK_CLIENT_SECRET),liveEvents:'requires a compliant approved event source'})};
